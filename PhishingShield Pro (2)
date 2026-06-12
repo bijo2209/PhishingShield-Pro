@@ -1,0 +1,140 @@
+main.py(this is another file and we have to run this file for the code to run)
+
+import customtkinter as ctk
+import threading
+import tkinter as tk
+from analyzer import analyze_url
+
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("dark-blue")
+
+app = ctk.CTk()
+app.title("PhishingShield Pro")
+app.geometry("1200x750")
+
+main = ctk.CTkFrame(app, fg_color="#0f1116")
+main.pack(fill="both", expand=True, padx=15, pady=15)
+
+# LEFT PANEL
+left = ctk.CTkFrame(main, width=280, fg_color="#151a22")
+left.pack(side="left", fill="y", padx=10, pady=10)
+
+ctk.CTkLabel(left, text="🛡️ PHISHING SHIELD", font=("Arial", 22, "bold")).pack(pady=20)
+
+status = ctk.CTkLabel(left, text="SYSTEM READY", text_color="#00ff99")
+status.pack(pady=10)
+
+# RIGHT PANEL
+right = ctk.CTkFrame(main, fg_color="#10141c")
+right.pack(side="right", fill="both", expand=True, padx=10, pady=10)
+
+url_entry = ctk.CTkEntry(
+    right,
+    height=45,
+    placeholder_text="Enter URL...",
+    fg_color="#1c2230"
+)
+url_entry.pack(fill="x", padx=20, pady=20)
+
+
+# RESULT CARD (POPUP STYLE FRAME)
+result_card = ctk.CTkFrame(right, fg_color="#151b26", corner_radius=20)
+result_card.pack(fill="both", expand=True, padx=20, pady=10)
+
+score_label = ctk.CTkLabel(result_card, text="Risk Score: --", font=("Arial", 24, "bold"))
+score_label.pack(pady=10)
+
+verdict_label = ctk.CTkLabel(result_card, text="", font=("Arial", 28, "bold"))
+verdict_label.pack(pady=20)
+
+findings_box = ctk.CTkTextbox(result_card, height=200)
+findings_box.pack(fill="both", expand=True, padx=15, pady=10)
+
+
+# 🔥 POP ANIMATION WINDOW
+def popup_message(text, color):
+    popup = tk.Toplevel(app)
+    popup.title("Result")
+    popup.geometry("350x150")
+    popup.configure(bg="black")
+
+    label = tk.Label(
+        popup,
+        text=text,
+        font=("Arial", 18, "bold"),
+        fg=color,
+        bg="black"
+    )
+    label.pack(expand=True)
+
+    # auto close
+    popup.after(1500, popup.destroy)
+
+
+# 🔥 RESULT ANIMATION LOGIC
+def show_result(verdict, score):
+    if verdict == "SAFE":
+        verdict_label.configure(text="SAFE ✅", text_color="#00ff99")
+        status.configure(text="SYSTEM SAFE", text_color="#00ff99")
+        popup_message("SAFE WEBSITE", "#00ff99")
+
+    elif verdict == "SUSPICIOUS":
+        verdict_label.configure(text="SUSPICIOUS ⚠️", text_color="orange")
+        status.configure(text="WARNING DETECTED", text_color="orange")
+        popup_message("SUSPICIOUS SITE", "orange")
+
+    else:
+        verdict_label.configure(text="HIGH RISK ❌", text_color="red")
+        status.configure(text="DANGER!", text_color="red")
+        popup_message("HIGH RISK WEBSITE", "red")
+
+
+# 🔥 SCAN FUNCTION
+def run_scan():
+    url = url_entry.get().strip()
+
+    if not url:
+        return
+
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    status.configure(text="SCANNING...", text_color="yellow")
+    verdict_label.configure(text="Processing...")
+    findings_box.delete("1.0", "end")
+
+    try:
+        result = analyze_url(url)
+
+        score = result["score"]
+        verdict = result["verdict"]
+        findings = result["findings"]
+
+        score_label.configure(text=f"Risk Score: {score}/100")
+
+        findings_box.insert("end", "\n".join(findings))
+
+        show_result(verdict, score)
+
+    except Exception as e:
+        findings_box.insert("end", str(e))
+        status.configure(text="ERROR", text_color="red")
+
+
+def start_scan():
+    threading.Thread(target=run_scan).start()
+
+
+# BUTTON (GLOW FEEL)
+scan_btn = ctk.CTkButton(
+    right,
+    text="🔍 SCAN WEBSITE",
+    height=50,
+    font=("Arial", 16, "bold"),
+    fg_color="#2563eb",
+    hover_color="#1d4ed8",
+    command=start_scan
+)
+scan_btn.pack(pady=15)
+
+app.mainloop()
