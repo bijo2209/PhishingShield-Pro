@@ -1,0 +1,152 @@
+# analyzer.py (since i have two files for project this is one file)
+
+import socket
+import re
+from datetime import datetime
+from urllib.parse import urlparse
+
+import tldextract
+import validators
+import whois
+
+SUSPICIOUS_KEYWORDS = [
+    "login", "signin", "verify", "secure", "update",
+    "account", "banking", "confirm", "paypal",
+    "password", "wallet", "recover", "unlock"
+]
+
+BRANDS = [
+    "paypal", "google", "facebook", "instagram", "amazon", "bank", "apple"
+]
+
+
+def calculate_domain_age(domain):
+    try:
+        w = whois.whois(domain)
+        creation_date = w.creation_date
+
+        if isinstance(creation_date, list):
+            creation_date = creation_date[0]
+
+        if creation_date:
+            return (datetime.now() - creation_date).days
+
+    except Exception:
+        pass
+
+    # WHOIS hidden / failed
+    return -1
+
+
+def dns_exists(domain):
+    try:
+        socket.gethostbyname(domain)
+        return True
+    except:
+        return False
+
+
+def analyze_url(url):
+    findings = []
+    score = 0
+
+    # auto fix scheme
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+
+    url_lower = url.lower()
+    parsed = urlparse(url)
+
+    # invalid URL check
+    if not validators.url(url):
+        return {
+            "score": 100,
+            "verdict": "INVALID URL",
+            "findings": ["Entered URL is not valid."]
+        }
+
+    extracted = tldextract.extract(url)
+    domain = f"{extracted.domain}.{extracted.suffix}"
+
+    # HTTPS check
+    if parsed.scheme != "https":
+        score += 35
+        findings.append("HTTP used (not secure connection).")
+    else:
+        findings.append("HTTPS detected.")
+
+    # IP-based URL detection (VERY IMPORTANT)
+    if re.match(r"https?://\d+\.\d+\.\d+\.\d+", url):
+        score += 50
+        findings.append("IP-based URL detected (high risk).")
+
+    # URL length
+    if len(url) > 100:
+        score += 10
+        findings.append("URL is unusually long.")
+
+    # subdomains
+    subdomains = extracted.subdomain.split(".") if extracted.subdomain else []
+    if len(subdomains) >= 3:
+        score += 15
+        findings.append(f"Too many subdomains detected ({len(subdomains)}).")
+
+    # suspicious keywords
+    found_keywords = []
+    for word in SUSPICIOUS_KEYWORDS:
+        if word in url_lower:
+            found_keywords.append(word)
+
+    if found_keywords:
+        score += min(25, len(found_keywords) * 5)
+        findings.append("Suspicious keywords: " + ", ".join(found_keywords))
+
+    # brand impersonation detection
+    for b in BRANDS:
+        if b in url_lower and b not in domain:
+            score += 40
+            findings.append(f"Brand impersonation detected: {b}")
+            break
+
+    # domain age
+    age = calculate_domain_age(domain)
+
+    if age == -1:
+        score += 20
+        findings.append("WHOIS data hidden or unavailable (suspicious).")
+
+    elif age is not None:
+        if age < 180:
+            score += 25
+            findings.append(f"Very new domain ({age} days old).")
+        elif age < 365:
+            score += 15
+            findings.append(f"Relatively new domain ({age} days old).")
+        else:
+            findings.append(f"Domain age: {age} days.")
+
+    else:
+        findings.append("Domain age information unavailable.")
+
+    # DNS check
+    if dns_exists(domain):
+        findings.append("DNS record found.")
+    else:
+        score += 15
+        findings.append("DNS record not found.")
+
+    score = min(score, 100)
+
+    # verdict
+    if score >= 70:
+        verdict = "HIGH RISK"
+    elif score >= 40:
+        verdict = "SUSPICIOUS"
+    else:
+        verdict = "SAFE"
+
+    return {
+        "score": score,
+        "verdict": verdict,
+        "findings": findings
+    }
